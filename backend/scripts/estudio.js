@@ -83,6 +83,10 @@ const lineas = new Map(BANDAS.map((b) => [b.id, []]));
 const hijos = [];
 const estadoGuion = {};
 
+// Cuando se graba un clip por contenedor, interesa ver UNA franja entera y no
+// las cinco a medias: el gateway escribe nueve lineas en un paso y en un quinto
+// de pantalla se pierden las primeras, que son justo las que hay que mostrar.
+let enfoque = null;           // null = las cinco; 0..4 = solo esa
 let pasoActual = -1;          // -1 = todavia no arranca el guion
 let corriendo = false;        // un paso en ejecucion
 let resultados = [];
@@ -181,7 +185,8 @@ function recibir(nombreProceso, texto) {
       { t: hora(cuando) + '  ', c: C.gris },
       { t: corto(correlacion) + '  ', c: C.gris },
       ...(mostrarServicio ? [{ t: servicio.padEnd(16), c: COLOR_BANDA[banda] }] : []),
-      { t: String(evento).padEnd(10), c: colorEvento },
+      // 11 y no 10: «CREDENCIAL» mide 10 y quedaba pegada al mensaje.
+      { t: String(evento).padEnd(11), c: colorEvento },
       { t: mensaje ?? '' },
       ...(extra ? [{ t: '  ' + extra, c: C.gris }] : []),
     ]);
@@ -226,6 +231,14 @@ function limpiarBandas() {
   sucio = true;
 }
 
+// Grabando por clips se va y se vuelve entre pasos todo el rato. Sin esto
+// habria que cerrar el panel y volver a avanzar desde cero.
+async function pasoAnterior() {
+  if (corriendo || pasoActual <= 0) return;
+  pasoActual -= 1;
+  await ejecutarPaso();
+}
+
 async function siguientePaso() {
   if (corriendo) return;
   if (pasoActual + 1 >= PASOS.length) {
@@ -256,7 +269,7 @@ async function ejecutarPaso() {
   corriendo = false;
   aviso = pasoActual + 1 >= PASOS.length
     ? 'Ultimo paso. [r] lo repite · [q] sale.'
-    : '[espacio] siguiente paso · [r] repetir este · [l] limpiar franjas';
+    : '[espacio] siguiente · [b] anterior · [r] repetir · [1-5] ampliar una franja';
   sucio = true;
 }
 
@@ -268,13 +281,14 @@ function dibujar() {
 
   // Reparto vertical: cabecera, caja de narracion, franjas, pie.
   const ALTO_NARRACION = 9;
+  const lista = enfoque === null ? BANDAS : [BANDAS[enfoque]];
   const disponible = alto - 1 - ALTO_NARRACION - 1;
-  const contenidoTotal = disponible - BANDAS.length;   // una fila de titulo por franja
-  const pesoTotal = BANDAS.reduce((s, b) => s + b.peso, 0);
+  const contenidoTotal = disponible - lista.length;   // una fila de titulo por franja
+  const pesoTotal = lista.reduce((s, b) => s + b.peso, 0);
 
   let repartidas = 0;
-  const altoDe = BANDAS.map((b, i) => {
-    if (i === BANDAS.length - 1) return Math.max(2, contenidoTotal - repartidas);
+  const altoDe = lista.map((b, i) => {
+    if (i === lista.length - 1) return Math.max(2, contenidoTotal - repartidas);
     const n = Math.max(2, Math.floor((contenidoTotal * b.peso) / pesoTotal));
     repartidas += n;
     return n;
@@ -330,7 +344,7 @@ function dibujar() {
   ], ancho + 2));
 
   // --- las cinco franjas
-  BANDAS.forEach((banda, i) => {
+  lista.forEach((banda, i) => {
     const color = COLOR_BANDA[banda.id];
     escribir(fila++, componer([
       { t: `─ ${banda.num} ${banda.titulo} `, c: color + C.negrita },
@@ -356,9 +370,13 @@ function dibujar() {
 
   // --- pie
   escribir(alto, componer([
-    { t: ' [espacio] ', c: C.invertido }, { t: ' paso siguiente   ', c: C.gris },
+    { t: ' [espacio] ', c: C.invertido }, { t: ' siguiente   ', c: C.gris },
+    { t: ' [b] ', c: C.invertido }, { t: ' anterior   ', c: C.gris },
     { t: ' [r] ', c: C.invertido }, { t: ' repetir   ', c: C.gris },
-    { t: ' [l] ', c: C.invertido }, { t: ' limpiar franjas   ', c: C.gris },
+    { t: ' [1-5] ', c: C.invertido },
+    { t: enfoque === null ? ' ampliar una franja   ' : ` viendo solo la ${enfoque + 1}   `, c: C.gris },
+    { t: ' [0] ', c: C.invertido }, { t: ' ver las cinco   ', c: C.gris },
+    { t: ' [l] ', c: C.invertido }, { t: ' limpiar   ', c: C.gris },
     { t: ' [q] ', c: C.invertido }, { t: ' salir', c: C.gris },
   ], ancho + 2));
 }
@@ -406,8 +424,16 @@ process.stdin.setEncoding('utf8');
 process.stdin.on('data', (tecla) => {
   if (tecla === 'q' || tecla === '\x03') return salir();
   if (tecla === ' ') return void siguientePaso();
+  if (tecla === 'b' || tecla === '\x1b[D') return void pasoAnterior();
   if (tecla === 'r' && pasoActual >= 0) return void ejecutarPaso();
   if (tecla === 'l') return limpiarBandas();
+  if (tecla === '0') { enfoque = null; sucio = true; return; }
+  if (tecla >= '1' && tecla <= '5') {
+    const indice = Number(tecla) - 1;
+    enfoque = enfoque === indice ? null : indice;   // la misma tecla lo deshace
+    sucio = true;
+    return;
+  }
 });
 
 process.stdout.on('resize', () => {
