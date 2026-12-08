@@ -41,8 +41,13 @@ referencia simbólica. Control de versiones en GitHub.
 4. **Pantallas incorporadas durante esta evaluación.** Los bocetos de la
    evaluación anterior cubrían tres pantallas. Las siete restantes (registro,
    acceso, checkout, mis pedidos, administración, despacho y reportes) se
-   declararon como brecha y se implementaron en esta entrega, salvo las de
-   back-office, que quedan cubiertas por API y pruebas pero sin pantalla propia.
+   declararon como brecha y se implementaron en esta entrega. El back-office
+   quedó cubierto por el **panel interno** (`/panel.html`), que reúne la cola de
+   cocina y despacho (S26), el avance de estado de un pedido (S25), el reporte
+   de ventas (S31) y la agregación GraphQL `panelDueno` sobre `analytics` y
+   `orders`. Ninguna sección se oculta según el perfil: todas llaman al API
+   Gateway y muestran lo que éste responde, de modo que el rechazo por rol
+   queda visible en la propia pantalla.
 
 ### 1.1 Requisitos del caso
 

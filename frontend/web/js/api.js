@@ -160,8 +160,17 @@ export function pintarNavegacion() {
     return;
   }
 
+  // El personal entra por la misma puerta que un cliente, asi que el acceso al
+  // panel interno se ofrece aqui. Es solo un atajo de navegacion: quien decide
+  // si la persona puede usarlo es el API Gateway, en cada llamada.
+  const esPersonal = ['administrador', 'dueno', 'cajero', 'despacho'].includes(perfil.rol);
+  const enlacePanel = esPersonal
+    ? '<a class="btn btn-sm btn-nonna-linea me-2" href="/panel.html">Panel interno</a>'
+    : '';
+
   zona.innerHTML = `
     <span class="text-secondary small me-2">${perfil.nombre} &middot; ${perfil.rol}</span>
+    ${enlacePanel}
     <a class="btn btn-sm btn-nonna" href="/carrito.html">Carrito</a>
     <button class="btn btn-sm btn-nonna-linea ms-2" id="btn-salir">Salir</button>`;
 
